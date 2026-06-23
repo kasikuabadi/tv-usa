@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arka Studio TV - US Edition</title>
+    
+    <!-- Meta tag untuk kompatibilitas PWA -->
+    <meta name="theme-color" content="#4c1d95">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%234c1d95'/><text x='50' y='65' font-size='45' font-family='sans-serif' font-weight='bold' fill='%23ffd700' text-anchor='middle'>ASTV</text></svg>">
+
+    <!-- Engine HLS.js untuk mencegah layar blank pada format m3u8 -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <style>
+        /* Variabel Tema Warna Arka Studio */
+        :root {
+            --ungu-tua: #4c1d95;
+            --ungu-muda: #8b5cf6;
+            --emas: #ffd700;
+            --kuning: #fde047;
+            --hijau: #22c55e;
+            --gelap: #0f172a;
+            --tv-bg: #000000;
+        }
+
+        body {
+            margin: 0;
+            background: linear-gradient(135deg, var(--gelap), var(--ungu-tua));
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Latar Belakang Balon */
+        #balloon-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none; /* Agar balon tidak menghalangi klik */
+            z-index: 0;
+            overflow: hidden;
+        }
+
+        .balloon {
+            position: absolute;
+            bottom: -100px;
+            width: 40px;
+            height: 55px;
+            border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+            opacity: 0.8;
+            animation: floatUp infinite linear;
+        }
+
+        .balloon::after {
+            content: "";
+            position: absolute;
+            bottom: -8px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 2px;
+            height: 40px;
+            background: rgba(255,255,255,0.4);
+        }
+
+        @keyframes floatUp {
+            0% { transform: translateY(0) translateX(0) rotate(0deg); }
+            50% { transform: translateY(-60vh) translateX(20px) rotate(5deg); }
+            100% { transform: translateY(-120vh) translateX(-20px) rotate(-5deg); }
+        }
+
+        /* Kontainer Utama (Z-index lebih tinggi dari balon) */
+        .main-content {
+            position: relative;
+            z-index: 10;
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        header {
+            text-align: center;
+            padding: 15px;
+            background: rgba(76, 29, 149, 0.8);
+            border-bottom: 4px solid var(--emas);
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(255, 215, 0, 0.3);
+            backdrop-filter: blur(10px);
+        }
+
+        header h1 {
+            margin: 0;
+            color: var(--emas);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+        }
+        
+        .developer-text {
+            color: var(--kuning);
+            font-size: 0.9rem;
+            margin-top: 5px;
+        }
+
+        /* Desain TV Mewah */
+        .tv-wrapper {
+            background: var(--tv-bg);
+            border: 6px solid var(--emas);
+            border-radius: 20px;
+            padding: 10px;
+            box-shadow: 0 0 30px rgba(139, 92, 246, 0.6), inset 0 0 20px rgba(255,255,255,0.1);
+            position: relative;
+        }
+
+        .video-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16/9;
+            background: #111;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* Status & Error Overlay */
+        #status-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.85);
+            color: var(--emas);
+            padding: 15px 30px;
+            border-radius: 10px;
+            border: 2px solid var(--emas);
+            font-weight: bold;
+            font-size: 1.2rem;
+            text-align: center;
+            display: none;
+            z-index: 20;
+        }
+
+        /* Tombol Kontrol TV */
+        .tv-controls {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 15px;
+        }
+
+        .tv-btn {
+            background: linear-gradient(to bottom, var(--ungu-muda), var(--ungu-tua));
+            color: white;
+            border: 2px solid var(--emas);
+            padding: 10px 22px;
+            border-radius: 30px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .tv-btn:hover {
+            background: linear-gradient(to bottom, var(--emas), var(--kuning));
+            color: var(--gelap);
+            transform: scale(1.05);
+        }
+
+        /* Tombol Install Khusus */
+        .install-btn {
+            background: linear-gradient(to bottom, var(--hijau), #15803d);
+            border-color: var(--kuning);
+            display: none; /* Hanya tampil jika PWA siap diinstal */
+        }
+
+        .install-btn:hover {
+            background: linear-gradient(to bottom, var(--emas), var(--kuning));
+            color: var(--gelap);
+        }
+
+        .rec-indicator {
+            width: 12px;
+            height: 12px;
+            background: red;
+            border-radius: 50%;
+            display: none;
+            animation: blink 1s infinite;
+        }
+
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 1; } }
+
+        /* Pencarian dan Grid Channel */
+        .search-box {
+            width: 100%;
+            padding: 15px;
+            border-radius: 12px;
+            border: 2px solid var(--emas);
+            background: rgba(15, 23, 42, 0.8);
+            color: white;
+            font-size: 1.1rem;
+            box-sizing: border-box;
+            outline: none;
+        }
+        
+        .search-box:focus {
+            border-color: var(--hijau);
+            box-shadow: 0 0 15px rgba(34, 197, 94, 0.5);
+        }
+
+        .channel-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 15px;
+            max-height: 500px;
+            overflow-y: auto;
+            padding: 10px;
+            border-radius: 15px;
+            background: rgba(0,0,0,0.3);
+        }
+
+        .channel-item {
+            background: linear-gradient(135deg, var(--ungu-tua), #312e81);
+            border: 1px solid var(--emas);
+            padding: 15px 10px;
+            border-radius: 12px;
+            text-align: center;
+            cursor: pointer;
+            font-size: 0.95rem;
+            transition: 0.3s;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        .channel-item:hover {
+            background: var(--hijau);
+            color: var(--gelap);
+            font-weight: bold;
+            transform: translateY(-3px);
+            border-color: var(--kuning);
+            box-shadow: 0 6px 15px rgba(34, 197, 94, 0.4);
+        }
+
+        /* Scrollbar Mewah */
+        ::-webkit-scrollbar { width: 10px; }
+        ::-webkit-scrollbar-track { background: var(--gelap); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: var(--emas); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--kuning); }
+
+        /* Fullscreen Helper */
+        .fullscreen-active .tv-wrapper {
+            border: none;
+            border-radius: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+        }
+        .fullscreen-active .video-container {
+            height: 100vh;
+            border-radius: 0;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Dekorasi Balon -->
+<div id="balloon-container"></div>
+
+<div class="main-content">
+    <header>
+        <h1>ARKA STUDIO TV</h1>
+        <div class="developer-text">United States Live Channels | Developed by Arka Studio</div>
+    </header>
+
+    <div class="tv-wrapper" id="tv-box">
+        <div class="video-container">
+            <div id="status-overlay">Memilih Saluran...</div>
+            <video id="tv-player" controls></video>
+        </div>
+        
+        <div class="tv-controls">
+            <!-- Tombol Instalasi PWA -->
+            <button class="tv-btn install-btn" id="btn-install-pwa" onclick="installApp()">
+                📲 Pasang Aplikasi
+            </button>
+            <button class="tv-btn" onclick="toggleRecord()" id="btn-record">
+                <div class="rec-indicator" id="rec-dot"></div> 
+                <span id="rec-text">Rekam TV</span>
+            </button>
+            <button class="tv-btn" onclick="toggleFullscreen()">📺 Full Screen</button>
+        </div>
+    </div>
+
+    <div>
+        <input type="text" id="searchBar" class="search-box" placeholder="🔍 Cari nama channel Amerika...">
+    </div>
+
+    <div class="channel-grid" id="channel-list">
+        <div style="grid-column: 1/-1; text-align: center; padding: 20px; color: var(--kuning);">Memuat daftar saluran Amerika Serikat...</div>
+    </div>
+</div>
+
+<script>
+    // --- 1. DYNAMIC PWA CONFIGURATION (MANIFEST) ---
+    const manifestObj = {
+        "name": "Arka Studio TV",
+        "short_name": "ArkaTV",
+        "description": "Pemutar IPTV Amerika Serikat oleh Arka Studio",
+        "start_url": window.location.href,
+        "display": "standalone",
+        "background_color": "#0f172a",
+        "theme_color": "#4c1d95",
+        "orientation": "any",
+        "icons": [
+            {
+                "src": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%234c1d95'/><text x='50' y='65' font-size='45' font-family='sans-serif' font-weight='bold' fill='%23ffd700' text-anchor='middle'>ASTV</text></svg>",
+                "sizes": "192x192",
+                "type": "image/svg+xml",
+                "purpose": "any maskable"
+            },
+            {
+                "src": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%234c1d95'/><text x='50' y='65' font-size='45' font-family='sans-serif' font-weight='bold' fill='%23ffd700' text-anchor='middle'>ASTV</text></svg>",
+                "sizes": "512x512",
+                "type": "image/svg+xml",
+                "purpose": "any maskable"
+            }
+        ]
+    };
+    
+    const manifestBlob = new Blob([JSON.stringify(manifestObj)], {type: 'application/json'});
+    const manifestURL = URL.createObjectURL(manifestBlob);
+    const linkManifest = document.createElement('link');
+    linkManifest.rel = 'manifest';
+    linkManifest.href = manifestURL;
+    document.head.appendChild(linkManifest);
+
+    // --- SERVICE WORKER REGISTRATION ---
+    if ('serviceWorker' in navigator) {
+        const swCode = `
+            const CACHE_NAME = 'arka-studio-tv-v1';
+            self.addEventListener('install', (e) => {
+                self.skipWaiting();
+            });
+            self.addEventListener('activate', (e) => {
+                e.waitUntil(self.clients.claim());
+            });
+            self.addEventListener('fetch', (e) => {
+                // Passthrough stream video langsung tanpa cache agar tidak lag/berat
+                if (e.request.url.includes('.m3u8') || e.request.url.includes('.ts')) {
+                    return;
+                }
+                e.respondWith(
+                    fetch(e.request).catch(() => caches.match(e.request))
+                );
+            });
+        `;
+        const swBlob = new Blob([swCode], {type: 'application/javascript'});
+        const swURL = URL.createObjectURL(swBlob);
+        
+        navigator.serviceWorker.register(swURL, { scope: './' })
+            .then(() => console.log('Arka Studio TV Service Worker Berhasil Terdaftar.'))
+            .catch(err => console.log('Gagal mendaftarkan Service Worker:', err));
+    }
+
+    // --- PWA INSTALLATION PROMPT ---
+    let deferredPrompt;
+    const btnInstall = document.getElementById('btn-install-pwa');
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+        // Mencegah mini-info bar otomatis muncul di Android
+        e.preventDefault();
+        deferredPrompt = e;
+        // Tampilkan tombol instalasi yang kita buat
+        btnInstall.style.display = 'flex';
+    });
+
+    function installApp() {
+        if (!deferredPrompt) return;
+        // Tampilkan jendela konfirmasi pasang bawaan browser
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then((choiceResult) => {
+            if (choiceResult.outcome === 'accepted') {
+                console.log('User menerima instalasi Arka Studio TV.');
+                btnInstall.style.display = 'none';
+            }
+            deferredPrompt = null;
+        });
+    }
+
+    window.addEventListener('appinstalled', () => {
+        console.log('Arka Studio TV Berhasil Dipasang.');
+        btnInstall.style.display = 'none';
+    });
+
+    // --- 2. GENERATOR BALON WARNA-WARNI ---
+    function createBalloons() {
+        const container = document.getElementById('balloon-container');
+        const colors = ['#8b5cf6', '#ffd700', '#22c55e', '#ef4444', '#3b82f6', '#ec4899']; // Ungu, Emas, Hijau, Merah, Biru, Pink
+        
+        for (let i = 0; i < 20; i++) {
+            let balloon = document.createElement('div');
+            balloon.className = 'balloon';
+            balloon.style.left = Math.random() * 100 + 'vw';
+            balloon.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+            balloon.style.animationDuration = (Math.random() * 10 + 10) + 's'; // 10s - 20s
+            balloon.style.animationDelay = (Math.random() * 10) + 's';
+            container.appendChild(balloon);
+        }
+    }
+    createBalloons();
+
+    // --- 3. LOGIKA IPTV (HLS.JS ANTI BLANK) ---
+    const video = document.getElementById('tv-player');
+    const statusOverlay = document.getElementById('status-overlay');
+    let hls = null;
+    let channels = [];
+
+    // Fetch URL US M3U
+    fetch('https://iptv-org.github.io/iptv/countries/us.m3u')
+        .then(res => res.text())
+        .then(data => {
+            const lines = data.split('\n');
+            for (let i = 0; i < lines.length; i++) {
+                if (lines[i].startsWith('#EXTINF')) {
+                    const titleRaw = lines[i].split(',')[1];
+                    const title = titleRaw ? titleRaw.trim() : "Unknown Channel";
+                    const url = lines[i + 1] ? lines[i + 1].trim() : "";
+                    if(url.startsWith('http')) {
+                        channels.push({ title, url });
+                    }
+                }
+            }
+            renderChannels(channels);
+        })
+        .catch(err => {
+            document.getElementById('channel-list').innerHTML = `<div style="grid-column:1/-1; text-align:center; color:red;">Gagal memuat saluran. Periksa koneksi internet Anda.</div>`;
+        });
+
+    function renderChannels(dataArr) {
+        const list = document.getElementById('channel-list');
+        list.innerHTML = '';
+        if(dataArr.length === 0) {
+            list.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:var(--emas);">Tidak ada channel ditemukan.</div>`;
+            return;
+        }
+
+        dataArr.forEach(ch => {
+            let div = document.createElement('div');
+            div.className = 'channel-item';
+            div.innerText = ch.title;
+            div.onclick = () => playChannel(ch.url, ch.title);
+            list.appendChild(div);
+        });
+    }
+
+    function playChannel(url, title) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        
+        statusOverlay.style.display = 'block';
+        statusOverlay.style.color = 'var(--emas)';
+        statusOverlay.innerText = `Menghubungkan: ${title}...`;
+
+        if (hls) {
+            hls.destroy();
+        }
+
+        if (Hls.isSupported()) {
+            hls = new Hls({ maxLoadingDelay: 4, minAutoBitrate: 0 });
+            hls.loadSource(url);
+            hls.attachMedia(video);
+            
+            hls.on(Hls.Events.MANIFEST_PARSED, function() {
+                statusOverlay.style.display = 'none';
+                const playPromise = video.play();
+                if (playPromise !== undefined) {
+                    playPromise.catch(error => {
+                        statusOverlay.style.display = 'block';
+                        statusOverlay.innerText = "Tekan Tombol Play (▶)";
+                    });
+                }
+            });
+
+            hls.on(Hls.Events.ERROR, function(event, data) {
+                if (data.fatal) {
+                    statusOverlay.style.display = 'block';
+                    statusOverlay.style.color = 'red';
+                    statusOverlay.innerHTML = `⚠️ Saluran Offline atau Error<br><span style="font-size:0.9rem; color:white;">Pilih saluran lain</span>`;
+                    hls.destroy();
+                }
+            });
+        } 
+        // Fallback untuk Apple Safari/iOS
+        else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            video.src = url;
+            video.addEventListener('loadedmetadata', function() {
+                statusOverlay.style.display = 'none';
+                video.play().catch(e => {
+                    statusOverlay.style.display = 'block';
+                    statusOverlay.innerText = "Tekan Tombol Play (▶)";
+                });
+            });
+            video.addEventListener('error', function() {
+                statusOverlay.style.display = 'block';
+                statusOverlay.style.color = 'red';
+                statusOverlay.innerText = "⚠️ Saluran Offline";
+            });
+        }
+    }
+
+    // Fitur Pencarian Cepat
+    document.getElementById('searchBar').addEventListener('input', (e) => {
+        const keyword = e.target.value.toLowerCase();
+        const filtered = channels.filter(ch => ch.title.toLowerCase().includes(keyword));
+        renderChannels(filtered);
+    });
+
+    // --- 4. FITUR FULLSCREEN ---
+    function toggleFullscreen() {
+        const tvBox = document.getElementById('tv-box');
+        if (!document.fullscreenElement) {
+            if (tvBox.requestFullscreen) {
+                tvBox.requestFullscreen();
+            } else if (tvBox.webkitRequestFullscreen) { /* Safari */
+                tvBox.webkitRequestFullscreen();
+            } else if (tvBox.msRequestFullscreen) { /* IE11 */
+                tvBox.msRequestFullscreen();
+            }
+            tvBox.classList.add('fullscreen-active');
+        } else {
+            if (document.exitFullscreen) {
+                document.exitFullscreen();
+            } else if (document.webkitExitFullscreen) { /* Safari */
+                document.webkitExitFullscreen();
+            } else if (document.msExitFullscreen) { /* IE11 */
+                document.msExitFullscreen();
+            }
+            tvBox.classList.remove('fullscreen-active');
+        }
+    }
+
+    // Hapus class fullscreen jika keluar menggunakan tombol ESC
+    document.addEventListener('fullscreenchange', () => {
+        if (!document.fullscreenElement) document.getElementById('tv-box').classList.remove('fullscreen-active');
+    });
+
+    // --- 5. FITUR REKAMAN (MEDIA RECORDER) ---
+    let mediaRecorder;
+    let recordedChunks = [];
+    let isRecording = false;
+
+    function toggleRecord() {
+        const recDot = document.getElementById('rec-dot');
+        const recText = document.getElementById('rec-text');
+
+        if (isRecording) {
+            // Hentikan Rekaman
+            mediaRecorder.stop();
+            isRecording = false;
+            recDot.style.display = 'none';
+            recText.innerText = "Rekam TV";
+            return;
+        }
+
+        // Mulai Rekaman
+        try {
+            // Coba ambil stream dari video
+            const stream = video.captureStream ? video.captureStream() : video.mozCaptureStream();
+            
+            if (!stream || stream.getTracks().length === 0) {
+                throw new Error("Stream belum siap atau tidak tersedia.");
+            }
+
+            mediaRecorder = new MediaRecorder(stream);
+            recordedChunks = [];
+
+            mediaRecorder.ondataavailable = function(e) {
+                if (e.data.size > 0) {
+                    recordedChunks.push(e.data);
+                }
+            };
+
+            mediaRecorder.onstop = function() {
+                // Saat rekaman berhenti, buat file dan otomatis unduh
+                const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = url;
+                a.download = 'Arka_Studio_TV_Record.webm';
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(url);
+                alert("Rekaman berhasil disimpan ke perangkat Anda.");
+            };
+
+            mediaRecorder.start();
+            isRecording = true;
+            recDot.style.display = 'inline-block';
+            recText.innerText = "Stop Rekam";
+
+        } catch (err) {
+            // Tangani error keamanan browser (CORS)
+            alert("Sistem Keamanan Browser Memblokir Perekaman:\n\nSaluran ini memiliki kebijakan CORS ketat yang mencegah browser merekam secara langsung. Untuk merekam layar, gunakan fitur 'Screen Record' bawaan di HP/PC Anda.");
+            console.error("Record Error:", err);
+        }
+    }
+</script>
+</body>
+</html>
+
